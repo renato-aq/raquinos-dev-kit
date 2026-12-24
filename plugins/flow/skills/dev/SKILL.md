@@ -3,12 +3,12 @@ name: dev
 description: Implement the specs written by /flow:spec in .raquinos-flow/specs/, one at a time in numeric order, each one by the writer agent and committed, then have the advisor agent review the whole branch against the plan, the specs and the ADRs before any spec is concluded. Records what was done in each spec. Use when the user wants to implement, develop, build or run the specs of the current task.
 argument-hint: "[spec numbers, e.g. 002 or 000-003]"
 model: opus
-allowed-tools: Agent, Skill, Read, Grep, Glob, Edit(.raquinos-flow/**), Bash(git *)
+allowed-tools: Agent, Skill, Read, Grep, Glob, Edit(.raquinos-flow/specs/**), Bash(git *)
 ---
 
 # Implement the specs
 
-Implement the specs of the current task, one at a time, then review the whole branch once. This session is **the orchestrator**: it reads the specs, launches the agents, keeps the spec files up to date and commits. It never writes or changes project code, not even for a small fix, and writes only inside the `.raquinos-flow/` directory at the root of the worktree (`<root>`, found in step 1).
+Implement the specs of the current task, one at a time, then review the whole branch once. This session is **the orchestrator**: it reads the specs, launches the agents, keeps the spec files up to date and commits. It never writes or changes project code, not even for a small fix, and edits only the spec files in the `.raquinos-flow/specs/` directory at the root of the worktree (`<root>`, found in step 1). It never edits anything inside `.raquinos-flow/worktrees/`: the writers work there, and the orchestrator only runs git in them (4.5).
 
 - **All implementation and every fix** is done by the `flow:writer` agent.
 - **The review** is done by the `flow:advisor` agent.
@@ -63,11 +63,14 @@ Put each spec in the earliest batch its dependencies and collisions allow, with 
 
 Show the batches to the user: for each batch, the number and title of each spec, and for each spec left alone in its batch, the reason in a few words (e.g. "depends on 001", "changes `src/routes.ts`, like 003"). Then go on without asking anything: what can run in parallel runs in parallel, and the rest runs one after the other.
 
-For now, step 4 still runs the specs one after the other, batch by batch in the order above, which keeps every dependency before its dependants.
+Step 4 runs the batches in the order above, which keeps every dependency before its dependants: a batch of one spec in `<root>`, a batch of more than one in parallel, each spec in its own worktree.
 
-## 4. Implement, one spec at a time
+## 4. Implement, batch by batch
 
-For each selected spec that doesn't go straight to the review (step 1), batch by batch in the order of step 3. Each spec starts from a clean tree.
+Run the batches of step 3 in order; a batch only starts after the previous one is done. Each batch starts from a clean tree.
+
+- **A batch of one spec** runs in `<root>`, as described in 4.1 to 4.4.
+- **A batch of more than one spec** runs in parallel, one `flow:writer` per spec, each in its own worktree, as described in 4.5.
 
 ### 4.1 Launch the writer
 
@@ -116,6 +119,32 @@ Don't commit yet, and don't start any spec that depends on this one; the others 
 1. **Try again**: launch the `flow:writer` once more, with the same brief plus the blocker and any guidance the user gives.
 2. **Keep it as it is**: commit the partial work (4.3), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
 3. **Stop**: commit nothing more and leave everything where it is. Say that the uncommitted work is in `<root>`, and skip to the report (step 7).
+
+### 4.5 A batch of more than one spec
+
+The task slug, `<task-slug>`, is the current branch name with every `/` replaced by `-` (`feat/login-google` → `feat-login-google`). Each spec of the batch gets its own worktree, `<root>/.raquinos-flow/worktrees/spec-<NNN>`, on its own branch, `flow-dev/<task-slug>/spec-<NNN>`. `.raquinos-flow/` is ignored by git, so the worktrees don't show up in `<root>`. Inside them, the orchestrator only runs git, with `git -C <worktree>`; it never edits a file there.
+
+1. **Check that worktrees work**, before the first batch of more than one spec only: create the worktree of its first spec (as in 2) and check it with `git -C <worktree> rev-parse --show-toplevel`, which must print the worktree's path, and `git -C <worktree> status --porcelain`, which must succeed and be empty. If either fails, remove what was created (`git worktree remove --force <worktree>`, `git branch -D flow-dev/<task-slug>/spec-<NNN>`), tell the user that worktrees don't work here and that every spec will run one after the other, and run the remaining batches one spec at a time in `<root>` (4.1 to 4.4), batch by batch and in numeric order within each batch.
+2. **Create the worktrees.** Note the commit the batch starts from with `git rev-parse HEAD`, as `<batch start>`. For each spec of the batch, set its `**Status:**` to `em andamento` and run:
+   ```bash
+   git worktree add -b flow-dev/<task-slug>/spec-<NNN> <root>/.raquinos-flow/worktrees/spec-<NNN> HEAD
+   ```
+3. **Launch the writers** of the whole batch in a single message, one `flow:writer` per spec, and wait for all of them to come back. Each brief is the one of 4.1, except for where to work:
+   - **Where to work**: the absolute path of the spec's worktree, the only place it writes in.
+   - **What it may read outside it**: the absolute paths of the `plan.md`, when it exists, and of the ADRs.
+4. **Record** each spec as in 4.2.
+5. **Check `<root>`** before integrating: `git status --porcelain` in `<root>` must be empty. If it isn't, a writer wrote outside its worktree: stop, integrate nothing, show the files and tell the user not to commit them (`/flow:commit` would take them to the task branch). The worktrees stay where they are.
+6. **Integrate**, one spec at a time, in numeric order:
+   - **No changes**: if `git -C <worktree> status --porcelain` is empty, the writer changed nothing. Make no commit and no cherry-pick; remove the worktree and its branch (`git worktree remove --force <worktree>`, `git branch -D flow-dev/<task-slug>/spec-<NNN>`). The spec still goes to the review.
+   - **Commit** the work inside the worktree, with `git -C <worktree> add -A -- <paths>` and `git -C <worktree> commit`, following the rules of `/flow:commit`: one commit per domain; message `type(domain): mensagem` in Portuguese, imperative, lowercase first letter, no trailing period, header at most 72 characters; no `Co-Authored-By`, "Generated with" or any mention of Claude, Anthropic or AI; never `--no-verify`; leave out secrets and local artifacts (`.env*`, keys, installed dependencies, build output). If a hook only reformatted files, stage them again and retry once.
+   - **A failing hook**: the spec isn't integrated. Keep its worktree and branch, leave it `em andamento` with the hook's output in `Pendências`, and don't run the specs that depend on it. Go on with the next spec of the batch.
+   - **Cherry-pick** the spec's commits onto the task branch, in `<root>`: note `git rev-parse HEAD` as the spec's `<start>`, then run `git cherry-pick <batch start>..flow-dev/<task-slug>/spec-<NNN>`.
+   - **A conflict**: never resolve it. Note the conflicting files (`git diff --name-only --diff-filter=U`), run `git cherry-pick --abort`, keep the worktree and its branch, leave the spec `em andamento` with those files in `Pendências`, and don't run the specs that depend on it. Go on with the next spec of the batch.
+   - **Integrated**: take the hashes from the task branch, `git log --format=%h <start>..HEAD`, and write them in the spec's `Commits` line. Then remove the worktree and its branch: `git worktree remove --force <root>/.raquinos-flow/worktrees/spec-<NNN>` and `git branch -D flow-dev/<task-slug>/spec-<NNN>`.
+7. **Push** the task branch once every spec of the batch went through 6, by invoking the `flow:push` skill with the Skill tool, passing the numbers of the batch's specs as the hint. In a repository without `origin`, `flow:push` stops because there is nowhere to push: that isn't a failure, go on.
+8. **Read the hashes again**: a rejected push makes `flow:push` run `git pull --rebase`, which rewrites them. List `git log --format='%h %s' <batch start>..HEAD`, find each integrated spec's commits by their headers, and replace the hashes in its `Commits` line. If `flow:push` stopped for any other reason, stop here too, after reading the hashes, and report why: the commits stay local.
+
+The next batch creates its worktrees from the new `HEAD`, so it sees everything the previous batches delivered.
 
 ## 5. Review the whole branch
 
