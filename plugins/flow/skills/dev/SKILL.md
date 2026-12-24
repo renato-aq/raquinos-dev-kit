@@ -218,24 +218,42 @@ The `flow:tester` works where the spec's `flow:writer` worked, after it.
 - After either **Keep it as it is**, leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it.
 - **The tester doesn't run** on a spec kept partial after a blocker of its `flow:writer` (4.4, 4.6), nor when the user chose to go on without tests (step 3). Either way, still write the `Testes` line, with the reason.
 
+### 4.8 Before the review
+
+After the last batch and before step 5, on the specs under review (step 5), in `<root>`. Skip it when step 5 doesn't run.
+
+1. **Test what has no tests**: each spec under review without a `Testes` line (implemented by an earlier run, or a leftover integrated in step 1) goes through the `flow:tester` in `<root>`, as in 4.7, with its snapshot check; then commit as in 4.3, with a new `<start>` and the spec's number and "testes" as the hint, and add the hashes to `Commits`. When the user chose to go on without tests (step 3), only write its `Testes` line with the reason; launch no tester.
+2. **Run the task's tests on the integrated branch**: launch one `flow:tester` that only runs tests, in `<root>`, with the test files of every spec under review, and check that its diff is empty (4.7). Run it whenever a spec under review has test files in its `Testes` line, or a leftover was integrated (step 1). Its result, passed or failed with the output, goes to the brief of step 5, which assigns each failure to a spec; 5.1 fixes it.
+
 ## 5. Review the whole branch
 
-Mandatory, and done once, after the last spec is committed. The specs under review are every selected spec that went through step 4 in this run, or that an earlier run had already implemented (step 1), except the ones that weren't integrated (4.5: a failing hook, a conflict, a stop). Those stay out of the review and of the fix rounds, like the ones kept partial, and go to the user in the report (step 7). If there are none (every selected spec was left out), there is nothing to review: go to the report (step 7) and stop.
+Mandatory, and done once, after the last spec is committed and 4.8. The specs under review are every selected spec that went through step 4 in this run, or that an earlier run had already implemented (step 1), except the ones that weren't integrated (4.5: a failing hook, a conflict, a stop). Those stay out of the review and of the fix rounds, like the ones kept partial, and go to the user in the report (step 7). If there are none (every selected spec was left out), there is nothing to review: go to the report (step 7) and stop.
 
-The review and its fixes run in `<root>`, one after the other: the `flow:advisor` reviews the task branch there, and each fix `flow:writer` works there, never in a spec worktree. Launch the `flow:advisor` with a brief that contains:
+The review and its fixes run in `<root>`, one after the other: the `flow:advisor` reviews the task branch there, and each fix `flow:writer` and `flow:tester` works there, never in a spec worktree. Launch the `flow:advisor` with a brief that contains:
 
 - **Where to review**: `<root>`, as an absolute path. The work is already committed: it is the whole branch, `git diff <base>...HEAD` and `git log <base>..HEAD`, not the uncommitted changes.
 - The absolute paths of the `plan.md`, when it exists, of the spec files under review (`<root>/.raquinos-flow/specs/...`) and of the ADRs, plus the architecture summary.
 - The absolute paths of the other specs of the task, as context: they are not under review, and the work of a spec that wasn't integrated isn't on the branch.
 - The deviations, decisions and blockers each `flow:writer` reported, as claims to judge.
+- **The tests**, as claims to judge:
+  - the choice made without a test framework (step 3): set up by the `flow:writer`, or no tests;
+  - the command and output each `flow:tester` of this run reported; for a spec implemented by an earlier run, its `Testes` line;
+  - the old tests each `flow:tester` changed or removed, with its justification;
+  - the result of the run before the review (4.8, 2): passed or failed, with the output.
 - That it may run the project's checks that don't write (a validator, a type check, a linter).
-- **The report to send back**: a verdict; for each spec under review, each acceptance criterion as met or not met, with the evidence; and the findings, each one naming the spec it belongs to and marked **blocking** or **observation**.
+- **The report to send back**: a verdict; for each spec under review, each acceptance criterion as met or not met, with the evidence; the findings, each one naming the spec it belongs to, marked **code** or **test**, and **blocking** or **observation**; and each failure of the run before the review assigned to a spec, as a finding.
 
 ### 5.1 Fix the blocking findings
 
-If the review has blocking findings, for each spec under review that has them, in numeric order: launch the `flow:writer` with the brief of 4.1 (with a new `<start>`) plus those findings and the instruction to fix only them; then commit as in 4.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the writer's report, also update the spec's `Arquivos` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then launch the `flow:advisor` again on the whole branch (step 5).
+If the review has blocking findings, for each spec under review that has them, in numeric order, with a new `<start>`:
 
-Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 4.4. Findings on a spec that is not under review (including one that wasn't integrated, 4.5), or on one kept partial in this run (4.4, 4.6), don't go to the writer: report them to the user.
+- **Code findings** go to the `flow:writer`, with the brief of 4.1 plus those findings and the instruction to fix only them; then to the spec's `flow:tester` (4.7), to adapt the tests to what changed.
+- **Test findings** go to the `flow:tester`, with the brief of 4.7 plus those findings; after the writer, when the spec has both.
+- Each of them goes through the snapshot check of 4.7.
+
+Then commit as in 4.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the reports, also update the spec's `Arquivos`, `Testes` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then launch the `flow:advisor` again on the whole branch (step 5).
+
+Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 4.4; a tester that reports a blocker, or a violation of the snapshot check, follows 4.7. Findings on a spec that is not under review (including one that wasn't integrated, 4.5), or on one kept partial in this run (4.4, 4.6), don't go to the writer: report them to the user.
 
 ### 5.2 When specs remain unconcluded
 
@@ -251,4 +269,4 @@ Only now, update each spec under review from the last review:
 
 ## 7. Report
 
-In a few lines: each spec with its final status and commits; the `flow:advisor` verdict and the non-blocking observations worth a look; deviations and decisions the user should review; specs left `pendente` or `em andamento`, and why; uncommitted work left in `<root>`, if any; and every spec worktree left in `<root>/.raquinos-flow/worktrees/`, each with its absolute path, its spec and why it was left (a failing hook, a conflict, a stop, or an agent that wrote outside its worktree). Suggest `/flow:finish` when every spec is `concluida`.
+In a few lines: each spec with its final status, commits and tests (its `Testes` line); the `flow:advisor` verdict and the non-blocking observations worth a look; deviations and decisions the user should review; specs left `pendente` or `em andamento`, and why; uncommitted work left in `<root>`, if any; and every spec worktree left in `<root>/.raquinos-flow/worktrees/`, each with its absolute path, its spec and why it was left (a failing hook, a conflict, a stop, or an agent that wrote outside its worktree). Suggest `/flow:finish` when every spec is `concluida`.
