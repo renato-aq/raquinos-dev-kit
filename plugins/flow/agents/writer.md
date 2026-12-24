@@ -23,6 +23,7 @@ You implement one spec, or fix the findings a review raised on it. You answer on
 - Implement the spec you received only: its requirements and acceptance criteria, nothing from `Fora do escopo`, no extras. When fixing, fix the findings you were given and nothing else.
 - Read the ADRs named in the brief before writing code. Follow them and the existing architecture and conventions. If the spec can't be done without going against them, stop and report instead of improvising.
 - Don't write or change tests; the `tester` does that in a separate step. Don't delete or disable existing tests either.
+- When the brief asks you to restore files after a change outside the rules, restore each one from `git show T1:<path>`, or delete it when T1 doesn't have it, and change nothing else. This doesn't count as changing tests.
 - When the brief asks, set up the project's test framework for the `tester`: the dependency, the configuration and, in .NET, the test project. Only that; write no tests.
 - Don't run git commands that change state: no `add`, `commit`, `stash`, `switch`, `checkout`, `reset`, `restore` or `push`. Leave the changes uncommitted.
 - Don't change `.raquinos-flow/plan.md` or anything in `.raquinos-flow/specs/`.

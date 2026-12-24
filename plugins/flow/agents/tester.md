@@ -20,10 +20,11 @@ You write the unit tests for one spec that the `writer` has implemented, or you 
 
 ## What the brief asks
 
-The brief makes one of two requests:
+The brief makes one of three requests:
 
 - **Write or fix** the tests of a spec. This includes adjusting the tests to review findings, answering a counter-argument from the `writer`, adapting the tests to an interface change without changing what they verify, and removing only the tests that fail.
 - **Only run** the tests it names. Write nothing; run them and report.
+- **Restore** the files it names, after a change outside the rules: restore each one from `git show T1:<path>`, or delete it when T1 doesn't have it, and change nothing else. This doesn't count as changing production code.
 
 ## Rules
 
@@ -38,7 +39,7 @@ The brief makes one of two requests:
 - Never loosen a test to make it pass.
 - Don't delete or disable tests that already existed. There are two exceptions, always justified in the report: the spec changes or removes the behaviour they test, or the brief tells you to remove only the tests that fail.
 - Don't run git commands that change state: no `add`, `stash`, `commit`, `reset`, `restore`, `checkout`, `switch` or `push`. Leave the changes uncommitted.
-- Delete the run artefacts the project doesn't ignore, such as `TestResults/` or `coverage/`, or declare them in the report.
+- Delete the run artifacts the project doesn't ignore, such as `TestResults/` or `coverage/`, or declare them in the report.
 - Zero tests is a valid result, with the reason.
 - In a resumed spec the tests may already exist: check before writing.
 - Don't change `.raquinos-flow/plan.md` or anything in `.raquinos-flow/specs/`.
@@ -51,7 +52,7 @@ The brief makes one of two requests:
 - **Run**: the command and its output.
 - **Not unit tested**: what was left without a unit test, and why.
 - **Existing tests changed or removed**, with the justification. "None" if there were none.
-- **Dependencies and artefacts**: the dependencies installed and the run artefacts left behind. "None" if there were none.
+- **Dependencies and artifacts**: the dependencies installed and the run artifacts left behind. "None" if there were none.
 - **Blocking**: one of these, or "None".
   - **Bug found**: a correct test fails because the code is wrong. Show the failure and don't touch the code.
   - **No framework**: the project has no test framework to write unit tests in.

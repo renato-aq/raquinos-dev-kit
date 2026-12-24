@@ -8,7 +8,7 @@ allowed-tools: Agent, Skill, Read, Grep, Glob, Edit(.raquinos-flow/specs/**), Ba
 
 # Implement the specs
 
-Implement the specs of the current task, in parallel when they don't depend on or collide with each other, each in its own worktree, and one after the other otherwise; then review the whole branch once, in `<root>`. This session is **the orchestrator**: it reads the specs, launches the agents, keeps the spec files up to date and commits. It never writes or changes project code, not even for a small fix, and edits only the spec files in the `.raquinos-flow/specs/` directory at the root of the worktree (`<root>`, found in step 1). It never edits anything inside `.raquinos-flow/worktrees/`: the writers work there, and the orchestrator only runs git in them (4.5).
+Implement the specs of the current task, in parallel when they don't depend on or collide with each other, each in its own worktree, and one after the other otherwise; then review the whole branch once, in `<root>`. This session is **the orchestrator**: it reads the specs, launches the agents, keeps the spec files up to date and commits. It never writes or changes project code, not even for a small fix, and edits only the spec files in the `.raquinos-flow/specs/` directory at the root of the worktree (`<root>`, found in step 1). It never edits anything inside `.raquinos-flow/worktrees/`: the writers and the testers work there, and the orchestrator only runs git in them (4.5).
 
 - **All implementation and every fix** is done by the `flow:writer` agent.
 - **The unit tests** are written by the `flow:tester` agent.
@@ -44,7 +44,7 @@ Then choose what to run:
 Then look for the leftovers of an earlier run of this task, before anything is implemented:
 
 - **Find them** in two places only: the worktrees in `git worktree list` whose path is inside `<root>/.raquinos-flow/worktrees/`, and the branches in `git branch --list 'flow-dev/<task-slug>/*'`. A worktree and a branch of the same spec, `spec-<NNN>`, are one leftover. The main folder and the task worktrees in `.claude/worktrees/` (this one and the other tasks') are never leftovers: never list them as such nor offer to remove them.
-- **Ask about each one**, in numeric order. Show its spec (number, title and status), whether it has uncommitted changes (`git -C <worktree> status --porcelain`; a branch without a worktree has none) and whether it has commits that aren't on the task branch (`git log --oneline HEAD..flow-dev/<task-slug>/spec-<NNN>`). Warn that integrating a leftover of a conflict repeats the conflict, so the practical way out is to discard it; and that integrating the leftover of an interrupted writer may bring half-done work, which the final review (step 5) will point out. Then ask:
+- **Ask about each one**, in numeric order. Show its spec (number, title and status), whether it has uncommitted changes (`git -C <worktree> status --porcelain`; a branch without a worktree has none) and whether it has commits that aren't on the task branch (`git log --oneline HEAD..flow-dev/<task-slug>/spec-<NNN>`). Warn that integrating a leftover of a conflict repeats the conflict, so the practical way out is to discard it; and that integrating the leftover of an interrupted writer may bring half-done work, and that of a tester interrupted or stopped with a blocker may bring a failing test, which the final review (step 5) will point out. Then ask:
   1. **Integrate**: commit and cherry-pick it as in 4.5, 7, except for its "No changes" test, which doesn't apply to a leftover: remove it without integrating only when `git -C <worktree> status --porcelain` and `git log HEAD..flow-dev/<task-slug>/spec-<NNN>` are both empty. A clean worktree with commits ahead skips the commit and goes to the cherry-pick; a branch without a worktree is only cherry-picked. Use `git merge-base HEAD flow-dev/<task-slug>/spec-<NNN>` as the start of the range instead of `<batch start>`: `git cherry-pick <merge-base>..flow-dev/<task-slug>/spec-<NNN>`. A failing hook or a conflict is handled as there: the worktree and the branch stay, and the spec and the ones that depend on it don't run in this run. When it is integrated, record its hashes in `Commits`, remove the worktree and the branch, and the spec goes straight to the review (step 5), like an already implemented one; with nothing to commit nor cherry-pick, just remove them and the spec follows the rules above as if it had no leftover.
   2. **Discard**: `git worktree remove --force <root>/.raquinos-flow/worktrees/spec-<NNN>` (when there is a worktree) and `git branch -D flow-dev/<task-slug>/spec-<NNN>`. The spec, when selected, is implemented again in step 4 from the current `HEAD`, like an `em andamento` spec without commits (above).
   3. **Leave it**: keep the worktree and the branch. The spec doesn't run in this run, and neither do the ones that depend on it, directly or through other specs; tell the user which ones.
@@ -75,7 +75,9 @@ Put each spec in the earliest batch its dependencies and collisions allow, with 
 
 Show the batches to the user: for each batch, the number and title of each spec, and for each spec left alone in its batch, the reason in a few words (e.g. "depends on 001", "changes `src/routes.ts`, like 003"). Then go on without asking anything: what can run in parallel runs in parallel, and the rest runs one after the other. The one exception is a project without a test framework (step 2): ask once, now, before anything is implemented:
 
-1. **Set up a framework**: before the first batch, launch the `flow:writer` in `<root>` to set up the default test framework of the stack (the dependency, the configuration and, in .NET, the test project), and only that; then commit it on its own by invoking the `flow:commit` skill with the Skill tool, with "configura o framework de testes" as the hint.
+1. **Set up a framework**: before the first batch, launch the `flow:writer` in `<root>` to set up the default test framework of the stack (the dependency, the configuration and, in .NET, the test project), and only that, and to report the framework, the test file convention and the command that runs the tests; take the framework and the convention from that report from now on. Then commit it on its own by invoking the `flow:commit` skill with the Skill tool, with "configura o framework de testes" as the hint; if `flow:commit` stops, stop as in 4.3 and skip to the report (step 7). Then derive each spec's test files again from the new convention (step 2) and review the batches: a spec with a new collision moves to a later batch, and the user is told which one and why. If this `flow:writer` reports a blocker, ask only:
+   1. **Try again**: launch the `flow:writer` once more, with the same brief plus the blocker and the user's guidance.
+   2. **Stop**: commit nothing, say that the uncommitted work is in `<root>`, and skip to the report (step 7).
 2. **Go on without tests in this run**: no `flow:tester` runs.
 3. **Stop**: implement nothing, and skip to the report (step 7).
 
@@ -125,7 +127,7 @@ When the `flow:writer` comes back, add (or replace) a section at the end of the 
 
 Leave `Revisão` out until step 6 fills it in. `/flow:finish` copies this section into the PR/MR.
 
-Then run the `flow:tester` as in 4.7, even when the writer changed nothing, and write the `Testes` line from its report (or, when it doesn't run, with the reason). Only then commit (4.3).
+When the writer comes back without a blocker, run the `flow:tester` as in 4.7, even when the writer changed nothing. When it reports a blocker, 4.4 comes first: the tester doesn't run before the user's answer there, and runs only after a "Try again" that comes back without a blocker. Write the `Testes` line from its report (or, when it doesn't run, with the reason). Only then commit (4.3).
 
 ### 4.3 Commit
 
@@ -222,7 +224,7 @@ The `flow:tester` works where the spec's `flow:writer` worked, after it.
 
 After the last batch and before step 5, on the specs under review (step 5), in `<root>`. Skip it when step 5 doesn't run.
 
-1. **Test what has no tests**: each spec under review without a `Testes` line (implemented by an earlier run, or a leftover integrated in step 1) goes through the `flow:tester` in `<root>`, as in 4.7, with its snapshot check; then commit as in 4.3, with a new `<start>` and the spec's number and "testes" as the hint, and add the hashes to `Commits`. When the user chose to go on without tests (step 3), only write its `Testes` line with the reason; launch no tester.
+1. **Test what has no tests**: each spec under review without a `Testes` line (implemented by an earlier run, or a leftover integrated in step 1) goes through the `flow:tester` in `<root>`, as in 4.7, with its snapshot check and with the spec's `## Implementação` in the brief in place of the writer's report. The testers run one at a time, never together: each spec is committed as in 4.3, with a new `<start>` and the spec's number and "testes" as the hint, and its hashes added to `Commits`, before the next one starts. When the user chose to go on without tests (step 3), only write its `Testes` line with the reason; launch no tester.
 2. **Run the task's tests on the integrated branch**: launch one `flow:tester` that only runs tests, in `<root>`, with the test files of every spec under review, and check that its diff is empty (4.7). Run it whenever a spec under review has test files in its `Testes` line, or a leftover was integrated (step 1). Its result, passed or failed with the output, goes to the brief of step 5, which assigns each failure to a spec; 5.1 fixes it.
 
 ## 5. Review the whole branch
@@ -239,9 +241,9 @@ The review and its fixes run in `<root>`, one after the other: the `flow:advisor
   - the choice made without a test framework (step 3): set up by the `flow:writer`, or no tests;
   - the command and output each `flow:tester` of this run reported; for a spec implemented by an earlier run, its `Testes` line;
   - the old tests each `flow:tester` changed or removed, with its justification;
-  - the result of the run before the review (4.8, 2): passed or failed, with the output.
+  - the result of the most recent run of the task's tests (4.8, 2, or the one after the last round of 5.1): passed or failed, with the output.
 - That it may run the project's checks that don't write (a validator, a type check, a linter).
-- **The report to send back**: a verdict; for each spec under review, each acceptance criterion as met or not met, with the evidence; the findings, each one naming the spec it belongs to, marked **code** or **test**, and **blocking** or **observation**; and each failure of the run before the review assigned to a spec, as a finding.
+- **The report to send back**: a verdict; for each spec under review, each acceptance criterion as met or not met, with the evidence; the findings, each one naming the spec it belongs to, marked **code** or **test**, and **blocking** or **observation**; and each failure of that run assigned to a spec, as a finding.
 
 ### 5.1 Fix the blocking findings
 
@@ -251,9 +253,9 @@ If the review has blocking findings, for each spec under review that has them, i
 - **Test findings** go to the `flow:tester`, with the brief of 4.7 plus those findings; after the writer, when the spec has both.
 - Each of them goes through the snapshot check of 4.7.
 
-Then commit as in 4.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the reports, also update the spec's `Arquivos`, `Testes` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then launch the `flow:advisor` again on the whole branch (step 5).
+Then commit as in 4.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the reports, also update the spec's `Arquivos`, `Testes` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then run the task's tests again, under the same conditions as 4.8, 2, with the same check that the diff is empty, and launch the `flow:advisor` again on the whole branch (step 5), with the result of that run.
 
-Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 4.4; a tester that reports a blocker, or a violation of the snapshot check, follows 4.7. Findings on a spec that is not under review (including one that wasn't integrated, 4.5), or on one kept partial in this run (4.4, 4.6, 4.7), don't go to the writer: report them to the user.
+Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 4.4; a tester that reports a blocker, or a violation of the snapshot check, follows 4.7. Findings on a spec that is not under review (including one that wasn't integrated, 4.5), or on one kept partial in this run (4.4, 4.6, 4.7), don't go to the writer nor to the tester: report them to the user.
 
 ### 5.2 When specs remain unconcluded
 
