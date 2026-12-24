@@ -19,14 +19,17 @@ If the arguments contain `keep`, keep the branch after the merge. Otherwise dele
 - Find the default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` (strip the `origin/` prefix). If that fails, use `main` if it exists, otherwise `master`.
 - Note the current branch with `git branch --show-current`. If it is empty (detached HEAD) or it is the default branch, stop: there is nothing to finish, and changes on the default branch are pushed directly by `/flow:commit`.
 - Find the root of the current worktree with `git rev-parse --show-toplevel` and call it `<root>`. If the two paths printed by `git rev-parse --path-format=absolute --git-dir --git-common-dir` differ, the skill runs in a linked worktree (the task's worktree, when the task was started with `/flow:start`): note the main folder, the path on the first line of `git worktree list --porcelain` (strip the `worktree ` prefix), as `<main>`. Otherwise it runs in the main folder.
+- The task slug, `<task-slug>`, is the branch noted above with every `/` replaced by `-` (`feat/login-google` → `feat-login-google`). The spec branches `/flow:dev` creates for this task are `flow-dev/<task-slug>/spec-<NNN>`. Keep it for step 8, where the session may already be on the default branch.
 - If `git status --porcelain` is not empty, stop and suggest `/flow:commit` first.
-- Run `git fetch origin --prune`. If the branch has commits that aren't on the remote yet, push them (`git push -u origin <branch>` when there is no upstream, otherwise `git push`). When there are incomplete specs, do this push only after the user answers the question below.
+- Run `git fetch origin --prune`. If the branch has commits that aren't on the remote yet, push them (`git push -u origin <branch>` when there is no upstream, otherwise `git push`). When there are incomplete specs or leftovers, do this push only after the user answers the question below.
 - If `git log origin/<default>..HEAD` is empty, the branch has nothing to deliver; stop and tell the user.
-- **Incomplete specs**: if `<root>/.raquinos-flow/specs/` exists and has spec files (written by `/flow:spec`), read all of them and evaluate each one against the branch as described in step 5. If any spec isn't `concluida`, list them for the user (number, title, status and what is missing) and ask before going on:
-  1. **Finish anyway**: continue, and the PR/MR records those specs as incomplete.
-  2. **Cancel**: stop here without changing anything, so the user can complete them and run `/flow:finish` again.
+- **Incomplete specs**: if `<root>/.raquinos-flow/specs/` exists and has spec files (written by `/flow:spec`), read all of them and evaluate each one against the branch as described in step 5. List each spec that isn't `concluida` (number, title, status and what is missing).
+- **Leftovers**: the worktrees in `git worktree list` whose path is inside `<root>/.raquinos-flow/worktrees/`, and the branches in `git branch --list 'flow-dev/<task-slug>/*'`, are spec work `/flow:dev` left that was never integrated into this branch (a conflict, or a run that was stopped). A worktree and a branch of the same spec, `spec-<NNN>`, are one leftover. List each one with the spec it belongs to and whether it has uncommitted changes (`git -C <worktree> status --porcelain`; a branch without a worktree has none) or commits that aren't on the branch (`git log --oneline HEAD..flow-dev/<task-slug>/spec-<NNN>`). Only those count: the main folder, the task worktrees in `.claude/worktrees/` and the spec worktrees and branches of other tasks are never listed nor discarded.
+- **Ask**: if there are incomplete specs or leftovers, show both lists in a single question and ask before going on:
+  1. **Finish anyway**: continue; the PR/MR records the incomplete specs as incomplete, and the leftovers are discarded in step 8, after the merge.
+  2. **Cancel**: stop here without changing anything, so the user can complete the specs or integrate the leftovers (with `/flow:dev`) and run `/flow:finish` again.
 
-  Ask this once per run, before anything is pushed, bumped or opened. If every spec is `concluida`, or there are no specs, continue without asking.
+  Ask this once per run, before anything is pushed, bumped or opened. With leftovers, ask even when every spec is `concluida`; never discard them without that answer. If every spec is `concluida`, or there are no specs, and there are no leftovers, continue without asking.
 
 ## 2. Detect the platform
 
@@ -132,21 +135,23 @@ If there were conflicts in step 3, stop here and report.
 
 ## 8. Clean up
 
-This happens only here, after the merge. When the skill stops earlier (conflict, failed pipeline, refused merge), the worktree and `.raquinos-flow/` stay, so the specs are still there for the next run.
+This happens only here, after the merge. When the skill stops earlier (conflict, failed pipeline, refused merge), the worktree, `.raquinos-flow/` and the leftovers of step 1 stay, so the specs and that work are still there for the next run.
 
 **In the main folder:**
 
 - `git switch <default>` and `git pull --ff-only`.
 - Unless `keep` was passed, delete the local branch with `git branch -d <branch>` if it still exists. If the PR/MR was squashed or rebased, `-d` refuses it; use `-D` only after confirming the PR/MR state is merged. Also make sure the remote branch is gone (`git ls-remote --heads origin <branch>`) and delete it with `git push origin --delete <branch>` if it isn't.
 - With `keep`, leave both branches in place.
-- If `.raquinos-flow/` exists at the repository root, delete it with `rm -rf .raquinos-flow` followed by `git worktree prune`, with or without `keep`: the task is delivered and its plan and specs are recorded in the PR/MR.
+- If `.raquinos-flow/` exists at the repository root, delete it with `rm -rf .raquinos-flow` followed by `git worktree prune`, with or without `keep`: the task is delivered and its plan and specs are recorded in the PR/MR. This also removes the spec worktrees inside it.
+- Then, with or without `keep`, delete each `flow-dev/<task-slug>/*` branch left (`git branch --list 'flow-dev/<task-slug>/*'`) with `git branch -D`: the user already agreed to discard them in step 1, and their cherry-picked commits never count as merged, so `-d` would refuse them. Only after the `prune`: git refuses to delete a branch a worktree still uses.
 
 **In a linked worktree**, in this order. Never run `git switch <default>` here: the default branch is in use by the main folder.
 
-1. Leave the worktree with the `ExitWorktree` tool, `action: "keep"`, which takes the session back to the folder it was in before `EnterWorktree`. If it reports that no worktree session is active, the session was opened directly in the worktree: go on, and its folder disappears in the next step.
-2. Remove the task's worktree from the main folder: `git -C <main> worktree remove --force <root>`, then `git -C <main> worktree prune`. This also deletes its `.raquinos-flow/`, with or without `keep`. From here on, run every git command with `git -C <main>`: `<root>` no longer exists. If the removal fails, don't delete the local branch (git refuses while a worktree uses it); report the path and the command.
-3. Update the default branch in the main folder: if `git -C <main> branch --show-current` is `<default>`, run `git -C <main> pull --ff-only`. If the main folder is on another branch or the pull fails, only warn; don't switch or force anything.
-4. Unless `keep` was passed, delete the local branch with `git -C <main> branch -d <branch>` if it still exists. If the PR/MR was squashed or rebased, `-d` refuses it; use `-D` only after confirming the PR/MR state is merged. Also make sure the remote branch is gone (`git -C <main> ls-remote --heads origin <branch>`) and delete it with `git -C <main> push origin --delete <branch>` if it isn't. With `keep`, leave both branches in place.
+1. Remove the leftovers of step 1, with or without `keep` (the user already agreed to discard them): first `git worktree remove --force <path>` for each worktree inside `<root>/.raquinos-flow/worktrees/`, then `git branch -D` for each `flow-dev/<task-slug>/*` branch. The branches only after their worktrees are gone, since git refuses to delete a branch a worktree uses, and always with `-D`: their cherry-picked commits never count as merged.
+2. Leave the worktree with the `ExitWorktree` tool, `action: "keep"`, which takes the session back to the folder it was in before `EnterWorktree`. If it reports that no worktree session is active, the session was opened directly in the worktree: go on, and its folder disappears in the next step.
+3. Remove the task's worktree from the main folder: `git -C <main> worktree remove --force <root>`, then `git -C <main> worktree prune`. This also deletes its `.raquinos-flow/`, with or without `keep`. From here on, run every git command with `git -C <main>`: `<root>` no longer exists. If the removal fails, don't delete the local branch (git refuses while a worktree uses it); report the path and the command.
+4. Update the default branch in the main folder: if `git -C <main> branch --show-current` is `<default>`, run `git -C <main> pull --ff-only`. If the main folder is on another branch or the pull fails, only warn; don't switch or force anything.
+5. Unless `keep` was passed, delete the local branch with `git -C <main> branch -d <branch>` if it still exists. If the PR/MR was squashed or rebased, `-d` refuses it; use `-D` only after confirming the PR/MR state is merged. Also make sure the remote branch is gone (`git -C <main> ls-remote --heads origin <branch>`) and delete it with `git -C <main> push origin --delete <branch>` if it isn't. With `keep`, leave both branches in place.
 
 ## 9. Report
 
