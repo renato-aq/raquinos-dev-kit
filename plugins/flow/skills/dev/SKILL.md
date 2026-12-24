@@ -1,6 +1,6 @@
 ---
 name: dev
-description: Implement the specs written by /flow:spec in .raquinos-flow/specs/, in parallel when they don't depend on or collide with each other and one after the other otherwise, each one by the writer agent and committed, then have the advisor agent review the whole branch against the plan, the specs and the ADRs before any spec is concluded. Records what was done in each spec. Use when the user wants to implement, develop, build or run the specs of the current task.
+description: Implement the specs written by /flow:spec in .raquinos-flow/specs/, in parallel when they don't depend on or collide with each other and one after the other otherwise, each one by the writer agent, with its unit tests by the tester agent, and committed, then have the advisor agent review the whole branch against the plan, the specs and the ADRs before any spec is concluded. Records what was done in each spec. Use when the user wants to implement, develop, build or run the specs of the current task.
 argument-hint: "[spec numbers, e.g. 002 or 000-003]"
 model: opus
 allowed-tools: Agent, Skill, Read, Grep, Glob, Edit(.raquinos-flow/specs/**), Bash(git *)
@@ -11,11 +11,12 @@ allowed-tools: Agent, Skill, Read, Grep, Glob, Edit(.raquinos-flow/specs/**), Ba
 Implement the specs of the current task, in parallel when they don't depend on or collide with each other, each in its own worktree, and one after the other otherwise; then review the whole branch once, in `<root>`. This session is **the orchestrator**: it reads the specs, launches the agents, keeps the spec files up to date and commits. It never writes or changes project code, not even for a small fix, and edits only the spec files in the `.raquinos-flow/specs/` directory at the root of the worktree (`<root>`, found in step 1). It never edits anything inside `.raquinos-flow/worktrees/`: the writers work there, and the orchestrator only runs git in them (4.5).
 
 - **All implementation and every fix** is done by the `flow:writer` agent.
+- **The unit tests** are written by the `flow:tester` agent.
 - **The review** is done by the `flow:advisor` agent.
 
-Launch both with the Agent tool, using `subagent_type: "flow:writer"` or `subagent_type: "flow:advisor"`. Their model, effort and fixed rules are in the agents themselves: don't pass `model` or `effort`, and keep each brief to what is specific to the task. If the Agent tool or either agent isn't available, stop and tell the user; don't implement here instead.
+Launch them with the Agent tool, using `subagent_type: "flow:writer"`, `subagent_type: "flow:tester"` or `subagent_type: "flow:advisor"`. Their model, effort and fixed rules are in the agents themselves: don't pass `model` or `effort`, and keep each brief to what is specific to the task. If the Agent tool or any of these agents isn't available, stop and tell the user; don't implement here instead.
 
-This doesn't write tests (a separate skill does that) and doesn't open a PR/MR.
+This doesn't open a PR/MR.
 
 Arguments from the user: $ARGUMENTS
 
@@ -56,7 +57,8 @@ Collect once what every brief needs, so each one is self-contained:
 - The plan: the absolute path of `<root>/.raquinos-flow/plan.md`, when it exists.
 - The ADRs of the project (look in `docs/adr/`, `docs/adrs/`, `docs/decisions/`, `docs/architecture/decisions/`, `doc/adr/`, `adr/`): their **absolute** paths, and a few lines on the architecture they define. With no ADRs, describe in a few lines the architecture the code already follows.
 - The stack, the folder layout and the conventions that matter for this task.
-- For each selected spec, the files and modules it is expected to create or change: paths, not "the auth module". Read the spec's `**Arquivos previstos:**` first; when the field is missing or says `a definir`, work them out from the spec's `Notas` and a look at the code.
+- The test framework and the convention for test files: find them with `Read`, `Grep` and `Glob`, from the manifest (`package.json`, `pyproject.toml`, `*.csproj`, `go.mod`, `Cargo.toml`, `pom.xml` and the like) and one or two existing tests: the framework, where test files live and how they are named. When there is none, note it: step 3 asks what to do.
+- For each selected spec, the files and modules it is expected to create or change: paths, not "the auth module". Read the spec's `**Arquivos previstos:**` first; when the field is missing or says `a definir`, work them out from the spec's `Notas` and a look at the code. When it doesn't list the spec's test files, derive them from the test convention above (e.g. `src/auth/login.ts` → `src/auth/login.test.ts`), so step 3 sees their collisions too.
 
 ## 3. Plan the batches
 
@@ -71,7 +73,13 @@ Judge collisions from the files gathered in step 2, so a spec without `Arquivos 
 
 Put each spec in the earliest batch its dependencies and collisions allow, with at most 4 specs per batch; split larger ones. A batch only starts after the previous ones are done.
 
-Show the batches to the user: for each batch, the number and title of each spec, and for each spec left alone in its batch, the reason in a few words (e.g. "depends on 001", "changes `src/routes.ts`, like 003"). Then go on without asking anything: what can run in parallel runs in parallel, and the rest runs one after the other.
+Show the batches to the user: for each batch, the number and title of each spec, and for each spec left alone in its batch, the reason in a few words (e.g. "depends on 001", "changes `src/routes.ts`, like 003"). Then go on without asking anything: what can run in parallel runs in parallel, and the rest runs one after the other. The one exception is a project without a test framework (step 2): ask once, now, before anything is implemented:
+
+1. **Set up a framework**: before the first batch, launch the `flow:writer` in `<root>` to set up the default test framework of the stack (the dependency, the configuration and, in .NET, the test project), and only that; then commit it on its own by invoking the `flow:commit` skill with the Skill tool, with "configura o framework de testes" as the hint.
+2. **Go on without tests in this run**: no `flow:tester` runs.
+3. **Stop**: implement nothing, and skip to the report (step 7).
+
+The choice holds until the end of the run: don't ask again.
 
 Step 4 runs the batches in the order above, which keeps every dependency before its dependants: a batch of one spec in `<root>`, a batch of more than one in parallel, each spec in its own worktree.
 
@@ -80,7 +88,7 @@ Step 4 runs the batches in the order above, which keeps every dependency before 
 Run the batches of step 3 in order; a batch only starts after the previous one is done. Each batch starts from a clean tree.
 
 - **A batch of one spec** runs in `<root>`, as described in 4.1 to 4.4.
-- **A batch of more than one spec** runs in parallel, one `flow:writer` per spec, each in its own worktree, as described in 4.5.
+- **A batch of more than one spec** runs in parallel, one `flow:writer` and one `flow:tester` per spec, each pair in the spec's own worktree, as described in 4.5.
 
 ### 4.1 Launch the writer
 
