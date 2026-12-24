@@ -34,10 +34,10 @@ Then choose what to run:
 
 - **Select the specs to implement**: the ones whose status is `pendente` or `em andamento`. If the arguments name spec numbers (`002`, `000 003`, `000-003`), restrict the selection to those. If nothing is left to implement, say that every spec is `concluida`, suggest `/flow:finish`, and stop.
 - A selected spec that depends on a spec that is neither `concluida` nor selected can't run. Tell the user which one and why, and leave it out.
-- A spec whose `## Implementação` has `**Pendências:**` was kept partial: it is not implemented. Selecting it means trying it again in step 3, with those `Pendências` in the brief. Its dependants run only after that attempt comes back without a blocker; otherwise leave them out and say why.
+- A spec whose `## Implementação` has `**Pendências:**` was kept partial: it is not implemented. Selecting it means trying it again in step 4, with those `Pendências` in the brief. Its dependants run only after that attempt comes back without a blocker; otherwise leave them out and say why.
 - Any other spec already `em andamento` was started by an earlier run:
-  - **Already implemented**: its `**Commits:**` line lists hashes and every one is in `git log <base>..HEAD`. Don't implement it again; it goes straight to the review (step 4).
-  - **Otherwise** (no `## Implementação`, no `Commits`, or hashes no longer on the branch, e.g. after a rebase or a commit made by hand): implement it in step 3, telling the `flow:writer` that the work may already be partly or fully done. Don't rely on the hashes beyond this point: if the writer reports the spec complete, it goes to the review whether or not new commits were made.
+  - **Already implemented**: its `**Commits:**` line lists hashes and every one is in `git log <base>..HEAD`. Don't implement it again; it goes straight to the review (step 5).
+  - **Otherwise** (no `## Implementação`, no `Commits`, or hashes no longer on the branch, e.g. after a rebase or a commit made by hand): implement it in step 4, telling the `flow:writer` that the work may already be partly or fully done. Don't rely on the hashes beyond this point: if the writer reports the spec complete, it goes to the review whether or not new commits were made.
 
 ## 2. Gather the shared context
 
@@ -46,13 +46,30 @@ Collect once what every brief needs, so each one is self-contained:
 - The plan: the absolute path of `<root>/.raquinos-flow/plan.md`, when it exists.
 - The ADRs of the project (look in `docs/adr/`, `docs/adrs/`, `docs/decisions/`, `docs/architecture/decisions/`, `doc/adr/`, `adr/`): their **absolute** paths, and a few lines on the architecture they define. With no ADRs, describe in a few lines the architecture the code already follows.
 - The stack, the folder layout and the conventions that matter for this task.
-- For each selected spec, the files and modules it is expected to create or change, from the spec's notes and a look at the code: paths, not "the auth module".
+- For each selected spec, the files and modules it is expected to create or change: paths, not "the auth module". Read the spec's `**Arquivos previstos:**` first; when the field is missing or says `a definir`, work them out from the spec's `Notas` and a look at the code.
 
-## 3. Implement, one spec at a time
+## 3. Plan the batches
 
-For each selected spec that doesn't go straight to the review (step 1), in numeric order. Each spec starts from a clean tree.
+Group the selected specs into **batches** of specs that can run at the same time. The specs that go straight to the review (step 1) are already implemented: they go in no batch.
 
-### 3.1 Launch the writer
+Two specs can be in the same batch only when both are true:
+
+- **No dependency** between them, direct or through other specs (`Depende de`).
+- **No collision**: they don't create or change the same file, neither needs something the other one creates (a type, a function, a table, a route, a configuration key), and they don't touch the same shared registration file (routes, exports, dependency injection, migrations, lockfiles).
+
+Judge collisions from the files gathered in step 2, so a spec without `Arquivos previstos` is batched like any other. When in doubt, treat it as a collision.
+
+Put each spec in the earliest batch its dependencies and collisions allow, with at most 4 specs per batch; split larger ones. A batch only starts after the previous ones are done.
+
+Show the batches to the user: for each batch, the number and title of each spec, and for each spec left alone in its batch, the reason in a few words (e.g. "depends on 001", "changes `src/routes.ts`, like 003"). Then go on without asking anything: what can run in parallel runs in parallel, and the rest runs one after the other.
+
+For now, step 4 still runs the specs one after the other, batch by batch in the order above, which keeps every dependency before its dependants.
+
+## 4. Implement, one spec at a time
+
+For each selected spec that doesn't go straight to the review (step 1), batch by batch in the order of step 3. Each spec starts from a clean tree.
+
+### 4.1 Launch the writer
 
 Set the spec's `**Status:**` to `em andamento`, note the current commit with `git rev-parse HEAD` as the spec's `<start>`, and launch the `flow:writer`. It knows nothing about this conversation; its brief must contain:
 
@@ -63,9 +80,9 @@ Set the spec's `**Status:**` to `em andamento`, note the current commit with `gi
 - **Where to work**: `<root>`, as an absolute path.
 - For clarifications about the spec, the agent to consult is `flow:advisor`.
 
-### 3.2 Record
+### 4.2 Record
 
-When the `flow:writer` comes back, add (or replace) a section at the end of the spec, in Portuguese. Leave `**Status:**` as `em andamento` and every criterion `[ ]`: only the review in step 4 concludes a spec.
+When the `flow:writer` comes back, add (or replace) a section at the end of the spec, in Portuguese. Leave `**Status:**` as `em andamento` and every criterion `[ ]`: only the review in step 5 concludes a spec.
 
 ```markdown
 ## Implementação
@@ -83,26 +100,26 @@ When the `flow:writer` comes back, add (or replace) a section at the end of the 
 **Pendências:** o que falta para concluir. Omitir se não houver.
 ```
 
-Leave `Revisão` out until step 5 fills it in. `/flow:finish` copies this section into the PR/MR.
+Leave `Revisão` out until step 6 fills it in. `/flow:finish` copies this section into the PR/MR.
 
-### 3.3 Commit
+### 4.3 Commit
 
 - If `git status --porcelain` is empty, the writer changed nothing: skip the commit. The spec still goes to the review.
 - Otherwise, commit the spec by invoking the `flow:commit` skill with the Skill tool, passing the spec's number and title as the hint. It splits the work into commits by domain and pushes them.
 - Either way, and also when `flow:commit` stops, take the hashes from git, not from memory: list `git log --format=%h <start>..HEAD` and add them to the spec's `Commits` line, dropping any hash already there that is no longer in `git log <base>..HEAD` (a rebase by `flow:commit` rewrites them).
 - If `flow:commit` stopped, stop here too, after recording the hashes, and report why: a failing hook leaves the work uncommitted; a push error leaves the commits local. Otherwise go to the next spec.
 
-### 3.4 When the writer reports a blocker
+### 4.4 When the writer reports a blocker
 
 Don't commit yet, and don't start any spec that depends on this one; the others go on afterwards. Show the user what is missing and ask:
 
 1. **Try again**: launch the `flow:writer` once more, with the same brief plus the blocker and any guidance the user gives.
-2. **Keep it as it is**: commit the partial work (3.3), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (4.1); in a later run it is tried again (step 1).
-3. **Stop**: commit nothing more and leave everything where it is. Say that the uncommitted work is in `<root>`, and skip to the report (step 6).
+2. **Keep it as it is**: commit the partial work (4.3), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
+3. **Stop**: commit nothing more and leave everything where it is. Say that the uncommitted work is in `<root>`, and skip to the report (step 7).
 
-## 4. Review the whole branch
+## 5. Review the whole branch
 
-Mandatory, and done once, after the last spec is committed. The specs under review are every selected spec that went through step 3 in this run, or that an earlier run had already implemented (step 1). If there are none (every selected spec was left out), there is nothing to review: go to the report (step 6) and stop. Launch the `flow:advisor` with a brief that contains:
+Mandatory, and done once, after the last spec is committed. The specs under review are every selected spec that went through step 4 in this run, or that an earlier run had already implemented (step 1). If there are none (every selected spec was left out), there is nothing to review: go to the report (step 7) and stop. Launch the `flow:advisor` with a brief that contains:
 
 - **Where to review**: `<root>`, as an absolute path. The work is already committed: it is the whole branch, `git diff <base>...HEAD` and `git log <base>..HEAD`, not the uncommitted changes.
 - The absolute paths of the `plan.md`, when it exists, of the spec files under review (`<root>/.raquinos-flow/specs/...`) and of the ADRs, plus the architecture summary.
@@ -111,17 +128,17 @@ Mandatory, and done once, after the last spec is committed. The specs under revi
 - That it may run the project's checks that don't write (a validator, a type check, a linter).
 - **The report to send back**: a verdict; for each spec under review, each acceptance criterion as met or not met, with the evidence; and the findings, each one naming the spec it belongs to and marked **blocking** or **observation**.
 
-### 4.1 Fix the blocking findings
+### 5.1 Fix the blocking findings
 
-If the review has blocking findings, for each spec under review that has them, in numeric order: launch the `flow:writer` with the brief of 3.1 (with a new `<start>`) plus those findings and the instruction to fix only them; then commit as in 3.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the writer's report, also update the spec's `Arquivos` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then launch the `flow:advisor` again on the whole branch (step 4).
+If the review has blocking findings, for each spec under review that has them, in numeric order: launch the `flow:writer` with the brief of 4.1 (with a new `<start>`) plus those findings and the instruction to fix only them; then commit as in 4.3, with the spec's number and "ajustes da revisão" as the hint to `flow:commit`. From the writer's report, also update the spec's `Arquivos` and `Desvios e decisões`, including any consultation with the `flow:advisor`. Then launch the `flow:advisor` again on the whole branch (step 5).
 
-Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 3.4. Findings on a spec that is not under review, or on one kept partial in this run (3.4), don't go to the writer: report them to the user.
+Do at most two rounds of fixes. A writer that reports a blocker during a fix follows 4.4. Findings on a spec that is not under review, or on one kept partial in this run (4.4), don't go to the writer: report them to the user.
 
-### 4.2 When specs remain unconcluded
+### 5.2 When specs remain unconcluded
 
-A spec isn't concluded when blocking findings on it remain after two rounds, or when one of its criteria isn't met. Show the user what is missing and ask the same three options as in 3.4: **try again** (one more round of 4.1, with any guidance the user gives), **keep it as it is** (leave it `em andamento` with its `Pendências`), or **stop** (no more fixes). Either of the last two still goes on to step 5, for what the last review confirmed, so approved specs become `concluida` and aren't reviewed again, and then to the report.
+A spec isn't concluded when blocking findings on it remain after two rounds, or when one of its criteria isn't met. Show the user what is missing and ask the same three options as in 4.4: **try again** (one more round of 5.1, with any guidance the user gives), **keep it as it is** (leave it `em andamento` with its `Pendências`), or **stop** (no more fixes). Either of the last two still goes on to step 6, for what the last review confirmed, so approved specs become `concluida` and aren't reviewed again, and then to the report.
 
-## 5. Record the review
+## 6. Record the review
 
 Only now, update each spec under review from the last review:
 
@@ -129,6 +146,6 @@ Only now, update each spec under review from the last review:
 - Set `**Status:**` to `concluida` when every criterion is met and no blocking finding on it remains. Otherwise leave it `em andamento`, with what is missing in `Pendências`.
 - Fill in the `**Revisão:**` line: the verdict, the number of rounds of fixes and the observations on that spec.
 
-## 6. Report
+## 7. Report
 
 In a few lines: each spec with its final status and commits; the `flow:advisor` verdict and the non-blocking observations worth a look; deviations and decisions the user should review; specs left `pendente` or `em andamento`, and why; uncommitted work left in `<root>`, if any. Suggest `/flow:finish` when every spec is `concluida`.
