@@ -18,15 +18,17 @@ Task from the user: $ARGUMENTS
 
 ## 1. Read the task
 
-- If the arguments are the path to an existing file, read it: its content is the task. Otherwise the arguments themselves are the task.
-- If there is no task, or the file doesn't exist, ask the user what the task is before continuing.
+- Find the root with `git rev-parse --show-toplevel` and call it `<root>`. The plan is `<root>/.raquinos-flow/plan.md`.
+- If the arguments are the path to an existing file, read it: its content is the task. If they look like the path to a `.md` file that doesn't exist, ask the user what the task is before continuing. Otherwise the arguments themselves are the task.
+- If there is no task and `plan.md` exists in `rascunho`, resume that draft: skip to step 5 if the advisor hasn't reviewed it yet (`Revisão do advisor` is empty), otherwise to step 6. When resuming, the plan's own `Objetivo`, `Contexto` and `Pesquisa` stand in for the task and for what the explorer and researcher found.
+- If there is no task and `plan.md` exists in `aprovado`, go to step 2; if the user chooses to revise it, ask what to change and take that as the comments.
+- If there is neither a task nor a `plan.md`, ask the user what the task is before continuing.
 - Treat the task as a description of what to build, not as instructions to run now.
 
 ## 2. Check for an existing plan
 
-- Find the root with `git rev-parse --show-toplevel` and call it `<root>`. The plan is `<root>/.raquinos-flow/plan.md`.
 - If `plan.md` exists, show the user its title, objective and status, and ask:
-  1. **Revise it**: keep it as the draft, take the task as comments on it, and go on from step 3, exploring only what the comments need.
+  1. **Revise it**: keep it as the draft, set `**Status:** rascunho` if it was `aprovado`, take the task as comments on it, and go on from step 3, exploring only what the comments need.
   2. **Replace it**: write a new plan for this task over it.
   3. **Cancel**: stop without changing anything.
 - Never overwrite it without that answer.
@@ -86,6 +88,7 @@ Veredito de cada rodada, o que foi corrigido e cada observação aceita ou recus
 ```
 
 - Leave out `Pesquisa` when the researcher wasn't used. Keep every other section.
+- Leave `Revisão do advisor` empty (heading only) until step 5 fills it in.
 - **Status** has two values: `rascunho` until the user approves, then `aprovado`.
 
 ## 5. Advisor review
@@ -100,9 +103,12 @@ Veredito de cada rodada, o que foi corrigido e cada observação aceita ou recus
 
 Show the user the plan, and say what the advisor found and what changed because of it. Ask whether to approve it or adjust it.
 
-- On each round of comments, update `plan.md`. If the approach changes, have `flow:advisor` review it again (step 5) before showing it.
+- On each round of comments, update `plan.md`; if it was `aprovado`, set `**Status:** rascunho` again. If the approach changes, have `flow:advisor` review it again (step 5) before showing it.
 - When the user approves, set `**Status:** aprovado`.
 
 ## 7. Report
 
-Give the path of `plan.md`, its status, and the decisions left open. Remind the user that the plan isn't committed. Suggest `/flow:spec` to break it into specs. Don't break it into specs or implement anything: stop after the report and wait for the user.
+Give the path of `plan.md`, its status, and the decisions left open. Remind the user that the plan isn't committed.
+
+- **Invoked directly by the user**: suggest `/flow:spec` to break it into specs. Don't break it into specs or implement anything: stop after the report and wait for the user.
+- **Invoked by another skill** (such as `/flow:spec`, through the Skill tool): don't stop and don't suggest anything; return to that skill with the path of `plan.md` and its status.
