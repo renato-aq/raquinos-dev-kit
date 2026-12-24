@@ -2,7 +2,7 @@
   "name": "flow",
   "displayName": "Flow",
   "version": "0.8.0",
-  "description": "Task workflow for git: start a branch, plan the task and break it into specs, implement them with agents, commit with Conventional Commits, and finish with a PR/MR on GitHub or GitLab",
+  "description": "Task workflow for git: start a branch, plan the task and break it into specs, implement and test them with agents, commit with Conventional Commits, and finish with a PR/MR on GitHub or GitLab",
   "author": {
     "name": "Renato Aquino",
     "url": "https://github.com/renato-aq"
@@ -10,5 +10,5 @@
   "homepage": "https://github.com/renato-aq/raquinos-dev-kit/tree/main/plugins/flow",
   "repository": "https://github.com/renato-aq/raquinos-dev-kit",
   "license": "MIT",
-  "keywords": ["git", "spec-driven-development", "workflow", "planning", "agents", "code-review", "branch", "conventional-commits", "pull-request", "merge-request"]
+  "keywords": ["git", "spec-driven-development", "workflow", "planning", "agents", "testing", "code-review", "branch", "conventional-commits", "pull-request", "merge-request"]
 }
