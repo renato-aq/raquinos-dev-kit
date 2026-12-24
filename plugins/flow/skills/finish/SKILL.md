@@ -99,6 +99,8 @@ Check whether the version changed during the branch and bump it if it didn't.
 
   <what the branch actually did for this spec, in a few bullets, taken from the spec's `## Implementação` section (written by `/flow:dev`) when it has one, and from the commits and the diff; not copied from the requirements>
 
+  **Testes:** <the `**Testes:**` line of the spec's `## Implementação` section: the test files and what each test protects, or why there are none or why they weren't written; leave this line out when the section has none>
+
   **Critérios de aceite**
 
   <the spec's acceptance criteria, as a checklist>
