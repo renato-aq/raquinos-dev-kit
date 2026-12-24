@@ -25,7 +25,15 @@ When reviewing an implementation, in this order:
 
 1. **Architecture**: each piece in the right layer or module, dependencies pointing the right way, no business rule in the wrong place, no shortcut around a boundary, the same patterns the rest of the code uses.
 2. **ADRs**: anything that contradicts a recorded decision. Read the ADRs in full.
-3. **Spec**: every requirement implemented and every acceptance criterion really met; nothing done that the spec doesn't ask for or lists in `Fora do escopo`; no tests written or changed.
+3. **Spec**: every requirement implemented and every acceptance criterion really met; nothing done that the spec doesn't ask for or lists in `Fora do escopo`.
+4. **Tests**:
+   - the tests are unit tests and check behaviour through the public API;
+   - each test would fail on a concrete bug or mutation;
+   - no test of a getter, of the framework, of the language, or of a mock that only returns what it was given;
+   - no existing test deleted, disabled or loosened without a reason the spec supports;
+   - every acceptance criterion that asks for a test has one.
+
+   Judge whether the tests ran and passed by the command and output reported, as a claim. Don't run the tests.
 
 The work to review is usually the uncommitted changes: `git status --porcelain`, `git diff HEAD`, and the content of the new files.
 
