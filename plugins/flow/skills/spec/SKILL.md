@@ -100,13 +100,13 @@ Split the plan into specs so that, together with the existing specs being kept (
 - **Small.** A spec should fit in one focused implementation session and one reviewable diff. A task usually becomes 2 to 8 specs; a trivial task can be a single spec. Don't invent specs to pad the list.
 - **Ordered by dependency.** A spec only depends on specs with a lower number. Put foundations first (data model, contracts, configuration), then behaviour, then the edges (validation, error handling, docs).
 - **What, not how.** Say what must exist and how to tell it is done. Name the files or modules involved when it helps, but don't write the implementation.
-- **Files known.** For each spec, work out the files it is expected to create or change, as concrete paths. `/flow:dev` uses them to detect collisions between specs, so get them right: launch `flow:explorer` to find them when the plan's `Contexto` doesn't say.
+- **Files known.** For each spec, work out the files it is expected to create or change, as concrete paths, including the test files it is expected to add or change when they are already known. `/flow:dev` uses them to detect collisions between specs, so get them right: launch `flow:explorer` to find them when the plan's `Contexto` doesn't say.
 - **Within the architecture.** Every spec follows the ADRs and the architecture settled in step 3: where each piece goes, which layer owns it, how the parts talk to each other. A spec never introduces a different architecture or contradicts an ADR; if the task can't be done without that, tell the user instead of specifying it.
-- **Verifiable.** Every acceptance criterion is something that can be observed: a test passing, a command's output, a response to a request, a visible behaviour. No "works well" or "is clean".
+- **Verifiable.** Every acceptance criterion is something that can be observed: a test passing, a command's output, a response to a request, a visible behaviour. No "works well" or "is clean". A criterion that asks for a test must be one a unit test can meet; what only an integration test would prove is verified another way: a command, a response, a behaviour.
 
 ## 5. Advisor review
 
-**Before showing the breakdown to the user, `flow:advisor` always reviews it.** Nothing is written yet, so its brief carries the proposed breakdown as text: each spec's number, title, objective, requirements, acceptance criteria, dependencies and expected files. Also the absolute path of `plan.md`, the ADRs in use (paths) and the architecture settled in step 3, the arguments taken as guidance for the breakdown, the user's answers from step 2, the titles and status of the existing specs being kept, and that the work to review is this breakdown, not uncommitted changes: whether, together with the specs being kept, it covers the plan, whether the order and dependencies hold, whether each spec is small, whether every acceptance criterion is verifiable, and whether each spec's expected files are concrete and complete.
+**Before showing the breakdown to the user, `flow:advisor` always reviews it.** Nothing is written yet, so its brief carries the proposed breakdown as text: each spec's number, title, objective, requirements, acceptance criteria, dependencies and expected files, test files included when known. Also the absolute path of `plan.md`, the ADRs in use (paths) and the architecture settled in step 3, the arguments taken as guidance for the breakdown, the user's answers from step 2, the titles and status of the existing specs being kept, and that the work to review is this breakdown, not uncommitted changes: whether, together with the specs being kept, it covers the plan, whether the order and dependencies hold, whether each spec is small, whether every acceptance criterion is verifiable, and whether each spec's expected files are concrete and complete.
 
 - Fix every **blocking** finding in the breakdown before going on.
 - Decide on each **observation**: accept it and change the breakdown, or decline it, with the reason.
@@ -130,7 +130,7 @@ Write each spec in Portuguese, with this structure:
 
 **Status:** pendente
 **Depende de:** nenhuma
-**Arquivos previstos:** `src/auth/client.ts`, `src/auth/client_policy.ts` (novo)
+**Arquivos previstos:** `src/auth/client.ts`, `src/auth/client_policy.ts` (novo), `src/auth/client_policy.test.ts` (novo)
 
 ## Objetivo
 
@@ -155,7 +155,7 @@ Arquivos e módulos envolvidos, decisões tomadas e suas razões, referências.
 
 - **Status** is always `pendente` on creation. The other values are `em andamento` and `concluida`; they are set by `/flow:dev` during implementation, not here.
 - **Depende de** lists the numbers of the specs that must be done first (`000, 001`), or `nenhuma`.
-- **Arquivos previstos** lists the files the spec is expected to create or change, as concrete paths from the root, existing or to be created; mark the new ones with `(novo)`. Write `a definir` when they can't be known yet. `/flow:dev` uses this field to detect collisions between specs. It is not the `**Arquivos:**` line that `/flow:dev` writes under `## Implementação`.
+- **Arquivos previstos** lists the files the spec is expected to create or change, test files included when they are already known, as concrete paths from the root, existing or to be created; mark the new ones with `(novo)`. Write `a definir` when they can't be known yet. `/flow:dev` uses this field to detect collisions between specs. It is not the `**Arquivos:**` line that `/flow:dev` writes under `## Implementação`.
 - Leave out `Fora do escopo` or `Notas` when there is nothing to say. Keep the spec short and direct: if it goes past one screen, it is probably too big and should be split.
 - Don't change existing specs, unless the user asked for it.
 
