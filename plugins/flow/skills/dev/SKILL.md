@@ -27,6 +27,7 @@ Then check the repository, because each spec ends in a commit:
 
 - Find the current branch with `git branch --show-current` and the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`; fall back to `main`, then `master`). On the default branch or with a detached HEAD, stop and suggest `/flow:start <description>`: specs are implemented on a work branch.
 - The review base, `<base>`, is `origin/<default>`; in a repository without `origin`, it is the local `<default>`.
+- The task slug, `<task-slug>`, is the current branch name with every `/` replaced by `-` (`feat/login-google` → `feat-login-google`). It names the branches of the spec worktrees (4.5) and finds the leftovers below.
 - If `git status --porcelain` is not empty, stop and suggest `/flow:commit` first. The tree must be clean so that each spec's commit holds only that spec's work.
 - If a merge, rebase or other multi-step git operation is in progress (`git status` says so), stop and tell the user to finish it first.
 
@@ -34,10 +35,19 @@ Then choose what to run:
 
 - **Select the specs to implement**: the ones whose status is `pendente` or `em andamento`. If the arguments name spec numbers (`002`, `000 003`, `000-003`), restrict the selection to those. If nothing is left to implement, say that every spec is `concluida`, suggest `/flow:finish`, and stop.
 - A selected spec that depends on a spec that is neither `concluida` nor selected can't run. Tell the user which one and why, and leave it out.
-- A spec whose `## Implementação` has `**Pendências:**` was kept partial: it is not implemented. Selecting it means trying it again in step 4, with those `Pendências` in the brief. Its dependants run only after that attempt comes back without a blocker; otherwise leave them out and say why.
-- Any other spec already `em andamento` was started by an earlier run:
+- A spec whose `## Implementação` has `**Pendências:**`, and that has no leftover (below), was kept partial: it is not implemented. Selecting it means trying it again in step 4, with those `Pendências` in the brief. Its dependants run only after that attempt comes back without a blocker; otherwise leave them out and say why.
+- Any other spec already `em andamento`, and that has no leftover (below), was started by an earlier run:
   - **Already implemented**: its `**Commits:**` line lists hashes and every one is in `git log <base>..HEAD`. Don't implement it again; it goes straight to the review (step 5).
   - **Otherwise** (no `## Implementação`, no `Commits`, or hashes no longer on the branch, e.g. after a rebase or a commit made by hand): implement it in step 4, telling the `flow:writer` that the work may already be partly or fully done. Don't rely on the hashes beyond this point: if the writer reports the spec complete, it goes to the review whether or not new commits were made.
+
+Then look for the leftovers of an earlier run of this task, before anything is implemented:
+
+- **Find them** in two places only: the worktrees in `git worktree list` whose path is inside `<root>/.raquinos-flow/worktrees/`, and the branches in `git branch --list 'flow-dev/<task-slug>/*'`. A worktree and a branch of the same spec, `spec-<NNN>`, are one leftover. The main folder and the task worktrees in `.claude/worktrees/` (this one and the other tasks') are never leftovers: never list them as such nor offer to remove them.
+- **Ask about each one**, in numeric order. Show its spec (number, title and status), whether it has uncommitted changes (`git -C <worktree> status --porcelain`; a branch without a worktree has none) and whether it has commits that aren't on the task branch (`git log --oneline HEAD..flow-dev/<task-slug>/spec-<NNN>`). Warn that integrating a leftover of a conflict repeats the conflict, so the practical way out is to discard it; and that integrating the leftover of an interrupted writer may bring half-done work, which the final review (step 5) will point out. Then ask:
+  1. **Integrate**: commit and cherry-pick it as in 4.5, 6, with `git merge-base HEAD flow-dev/<task-slug>/spec-<NNN>` as the start of the range instead of `<batch start>`: `git cherry-pick <merge-base>..flow-dev/<task-slug>/spec-<NNN>`. A failing hook or a conflict is handled as there: the worktree and the branch stay, and the spec and the ones that depend on it don't run in this run. When it is integrated, record its hashes in `Commits`, remove the worktree and the branch, and the spec goes straight to the review (step 5), like an already implemented one; with nothing to commit nor cherry-pick, just remove them and the spec follows the rules above as if it had no leftover.
+  2. **Discard**: `git worktree remove --force <root>/.raquinos-flow/worktrees/spec-<NNN>` (when there is a worktree) and `git branch -D flow-dev/<task-slug>/spec-<NNN>`. The spec, when selected, is implemented again in step 4 from the current `HEAD`, like an `em andamento` spec without commits (above).
+  3. **Leave it**: keep the worktree and the branch. The spec doesn't run in this run, and neither do the ones that depend on it, directly or through other specs; tell the user which ones.
+- **Never remove a leftover without the user's answer**: it may hold work that wasn't integrated. And never implement a spec that has a leftover again in `<root>`, on top of it: the rules above on `Pendências` and on `em andamento` without commits apply only to a spec without a leftover.
 
 ## 2. Gather the shared context
 
@@ -122,7 +132,7 @@ Don't commit yet, and don't start any spec that depends on this one; the others 
 
 ### 4.5 A batch of more than one spec
 
-The task slug, `<task-slug>`, is the current branch name with every `/` replaced by `-` (`feat/login-google` → `feat-login-google`). Each spec of the batch gets its own worktree, `<root>/.raquinos-flow/worktrees/spec-<NNN>`, on its own branch, `flow-dev/<task-slug>/spec-<NNN>`. `.raquinos-flow/` is ignored by git, so the worktrees don't show up in `<root>`. Inside them, the orchestrator only runs git, with `git -C <worktree>`; it never edits a file there.
+Each spec of the batch gets its own worktree, `<root>/.raquinos-flow/worktrees/spec-<NNN>`, on its own branch, `flow-dev/<task-slug>/spec-<NNN>` (`<task-slug>` from step 1). `.raquinos-flow/` is ignored by git, so the worktrees don't show up in `<root>`. Inside them, the orchestrator only runs git, with `git -C <worktree>`; it never edits a file there.
 
 1. **Check that worktrees work**, before the first batch of more than one spec only: create the worktree of its first spec (as in 2) and check it with `git -C <worktree> rev-parse --show-toplevel`, which must print the worktree's path, and `git -C <worktree> status --porcelain`, which must succeed and be empty. If either fails, remove what was created (`git worktree remove --force <worktree>`, `git branch -D flow-dev/<task-slug>/spec-<NNN>`), tell the user that worktrees don't work here and that every spec will run one after the other, and run the remaining batches one spec at a time in `<root>` (4.1 to 4.4), batch by batch and in numeric order within each batch.
 2. **Create the worktrees.** Note the commit the batch starts from with `git rev-parse HEAD`, as `<batch start>`. For each spec of the batch, set its `**Status:**` to `em andamento` and run:
