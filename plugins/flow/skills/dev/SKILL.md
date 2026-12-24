@@ -21,7 +21,7 @@ Arguments from the user: $ARGUMENTS
 
 ## 1. Load the specs
 
-- List `.raquinos-flow/specs/` at the repository root and read every spec. If the directory doesn't exist or is empty, stop and suggest `/flow:spec <task>` first.
+- Find the root of the current worktree with `git rev-parse --show-toplevel` and call it `<root>`: the task's worktree when the task was started with `/flow:start`, or the main folder otherwise. List `<root>/.raquinos-flow/specs/` and read every spec. If the directory doesn't exist or is empty, stop and suggest `/flow:spec <task>` first.
 - **Select the specs to implement**: the ones whose status is `pendente` or `em andamento`. If the arguments name spec numbers (`002`, `000 003`, `000-003`), restrict the selection to those. If nothing is left to implement, say that every spec is `concluida`, suggest `/flow:finish`, and stop.
 - A selected spec that depends on a spec that is neither `concluida` nor selected can't run. Tell the user which one and why, and leave it out.
 - A spec already `em andamento` was started by an earlier run. Keep it selected and tell its subagent that part of it may already be implemented.
@@ -29,9 +29,10 @@ Arguments from the user: $ARGUMENTS
 Then check the repository, because each spec ends in a commit:
 
 - Find the current branch with `git branch --show-current` and the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`; fall back to `main`, then `master`). On the default branch or with a detached HEAD, stop and suggest `/flow:start <description>`: specs are implemented on a work branch.
+- The task slug, `<task-slug>`, is the current branch name with every `/` replaced by `-` (`feat/login-google` → `feat-login-google`). The temporary branches of the specs are named `flow-dev/<task-slug>/spec-<NNN>`, so two tasks running `/flow:dev` at the same time never share a branch name.
 - If `git status --porcelain` is not empty, stop and suggest `/flow:commit` first. The tree must be clean so that each spec's commit holds only that spec's work.
 - If a merge, rebase or cherry-pick is in progress, stop and tell the user to finish it first.
-- If `git worktree list` or `git branch --list 'flow-dev/*'` shows worktrees or branches left by an earlier run, show them to the user and ask whether to discard them before going on. Never remove them without that answer; they may hold work that wasn't integrated.
+- Check for leftovers of an earlier run of this task: the worktrees in `git worktree list` whose path is inside `<root>/.raquinos-flow/worktrees/`, and the branches in `git branch --list 'flow-dev/<task-slug>/*'`. Only those are leftovers: the main folder and the task worktrees in `.claude/worktrees/` (this one and the other tasks') are never leftovers, never listed as such and never offered for discarding. If there are leftovers, show them to the user and ask whether to discard them before going on. Never remove them without that answer; they may hold work that wasn't integrated.
 
 ## 2. Gather the shared context
 
@@ -56,7 +57,7 @@ Group the selected specs into **batches**: every spec in a batch can run in para
 
 Show the user the plan: the batches, with the number and title of each spec, and for each spec that can't run with another one, the reason in a few words (depends on `001`; changes the same file as `002`). Then ask which mode to use:
 
-1. **One after the other**: one spec at a time, in numeric order, in the working directory.
+1. **One after the other**: one spec at a time, in numeric order, in `<root>`.
 2. **In parallel**: all at once when everything fits in one batch; otherwise batch by batch, as shown. Each spec in its own worktree.
 
 The user can also rearrange the batches or pick only some specs; follow that, but refuse an arrangement that runs two colliding or dependent specs together, and say why.
@@ -76,7 +77,7 @@ Set the spec's `**Status:**` to `em andamento` and launch the implementation sub
 - The stack and conventions from step 2, and the files this spec is expected to touch.
 - What the specs it depends on already delivered (from their `## Implementação` sections), so it builds on that work.
 - For a spec that was `em andamento`: that part may be done, and to check the code first.
-- **Where to work**: the absolute path of the directory (the repository in sequential mode, the spec's worktree in parallel mode), and that every file it reads or writes and every command it runs must be inside it. In a worktree, also say that it holds only the tracked files: dependencies, build output and local files such as `.env` aren't there, and it may install dependencies inside the worktree if it needs them to build or type check.
+- **Where to work**: the absolute path of the directory (`<root>` in sequential mode, the spec's worktree in parallel mode), and that every file it reads or writes and every command it runs must be inside it. In a worktree, also say that it holds only the tracked files: dependencies, build output and local files such as `.env` aren't there, and it may install dependencies inside the worktree if it needs them to build or type check.
 - These rules:
   - Implement this spec only: its requirements and acceptance criteria, nothing from `Fora do escopo`, no extras.
   - Follow the ADRs and the existing architecture and conventions. If the spec can't be done without going against them, stop and report instead of improvising.
@@ -137,13 +138,13 @@ A spec isn't concluded when its subagent reports a blocker, or when blocking fin
 
 1. **Try again**: one more round, with any guidance the user gives.
 2. **Keep it as it is**: commit the partial work, leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it.
-3. **Stop**: commit nothing more and leave everything where it is. Say where the uncommitted work is: the working directory, or the worktree's path.
+3. **Stop**: commit nothing more and leave everything where it is. Say where the uncommitted work is: `<root>`, or the worktree's path.
 
 In sequential mode, ask right away. In parallel mode, ask after every spec of the batch has gone through its cycle.
 
 ## 6. One after the other
 
-For each spec, in numeric order: run the cycle (5.1 to 5.4) in the repository's working directory, then commit it by invoking the `flow:commit` skill with the Skill tool, passing the spec's number and title as the hint. It splits the work into commits by domain and pushes them. If it stops without committing (a failing hook, a push error), stop here too and report why.
+For each spec, in numeric order: run the cycle (5.1 to 5.4) in `<root>`, then commit it by invoking the `flow:commit` skill with the Skill tool, passing the spec's number and title as the hint. It splits the work into commits by domain and pushes them. If it stops without committing (a failing hook, a push error), stop here too and report why.
 
 Write the resulting commit hashes in the spec's `Commits` line, then go to the next spec. Each spec starts from a clean tree.
 
@@ -151,15 +152,15 @@ Write the resulting commit hashes in the spec's `Commits` line, then go to the n
 
 For each batch, in order:
 
-1. **Create the worktrees.** Note the commit the batch starts from (`git rev-parse HEAD`). For each spec of the batch, run `git worktree add -b flow-dev/spec-<NNN> .raquinos-flow/worktrees/spec-<NNN> HEAD`. `.raquinos-flow/` is ignored by git, so the worktrees don't show up in the project.
+1. **Create the worktrees.** Note the commit the batch starts from (`git rev-parse HEAD`). For each spec of the batch, run `git worktree add -b flow-dev/<task-slug>/spec-<NNN> <root>/.raquinos-flow/worktrees/spec-<NNN> HEAD`; that absolute path is the one given to the spec's subagents. `.raquinos-flow/` is ignored by git, so the worktrees don't show up in the project.
 2. **Implement.** Launch the implementation subagents of the whole batch in a single message, each one working in its own worktree, and wait for all of them.
 3. **Review.** Launch the review subagents of the whole batch in a single message, and wait for all of them. Run the fix rounds (5.3) the same way, in parallel for the specs that need them.
 4. **Record** each spec (5.4), and resolve the ones that weren't concluded (5.5).
 5. **Integrate**, one spec at a time, in numeric order. Skip a spec the user chose to stop on; its worktree stays.
    - Commit the work inside the worktree, with `git -C <worktree> add -A -- <paths>` and `git -C <worktree> commit`, following the same rules as `/flow:commit`: one commit per domain; message `type(domain): mensagem` in Portuguese, imperative, lowercase first letter, no trailing period, at most 72 characters; no `Co-Authored-By`, "Generated with" or any mention of Claude, Anthropic or AI; never `--no-verify`; leave out secrets and local artifacts (`.env*`, keys, installed dependencies, build output).
-   - Bring the commits to the task branch: `git cherry-pick <batch start>..flow-dev/spec-<NNN>`.
+   - Bring the commits to the task branch: `git cherry-pick <batch start>..flow-dev/<task-slug>/spec-<NNN>`.
    - **On a conflict**, don't resolve it: run `git cherry-pick --abort`, keep the worktree and its branch, set the spec back to `em andamento` with the conflicting files in `Pendências`, and tell the user. The specs that depend on it don't run.
-   - After a clean cherry-pick, write the new commit hashes in the spec's `Commits` line, then remove the worktree and its branch: `git worktree remove --force .raquinos-flow/worktrees/spec-<NNN>` and `git branch -D flow-dev/spec-<NNN>`.
+   - After a clean cherry-pick, write the new commit hashes in the spec's `Commits` line, then remove the worktree and its branch: `git worktree remove --force <root>/.raquinos-flow/worktrees/spec-<NNN>` and `git branch -D flow-dev/<task-slug>/spec-<NNN>`.
 6. **Push** the task branch once the batch is integrated: `git push -u origin <branch>` when it has no upstream, otherwise `git push`. Skip it when the repository has no `origin`. If the push is rejected, don't force it: stop and show the error; the commits stay local.
 
 The next batch creates its worktrees from the new `HEAD`, so it sees everything the previous batches delivered.

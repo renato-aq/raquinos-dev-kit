@@ -2,14 +2,14 @@
 name: spec
 description: Break a task into small, ordered specs for spec-driven development, written as .md files in .raquinos-flow/specs/ and named <NNN>_spec_<title>.md. The task can be described in the arguments or given as the path to a .md file. Use when the user wants to plan, specify or break down a task into specs before implementing it.
 argument-hint: "<task description | path to a .md file>"
-allowed-tools: Read, Grep, Glob, Edit(.raquinos-flow/**), Edit(docs/adr/**)
+allowed-tools: Read, Grep, Glob, Edit(.raquinos-flow/**), Edit(docs/adr/**), Bash(git rev-parse *)
 ---
 
 # Break a task into specs
 
 Turn one task into a sequence of small specs, each one a piece of work that can be implemented and verified on its own. This only writes specs (and, when the project has none, the ADR that records its architecture): it doesn't implement anything.
 
-The specs live in `.raquinos-flow/`, a temporary working directory that holds the specs of one task at a time. It is never committed: `/flow:finish` copies the specs into the PR/MR description, which is where they stay as a record, and deletes the directory after the merge.
+The specs live in `.raquinos-flow/`, a temporary working directory that holds the specs of one task at a time. It is never committed: `/flow:finish` copies the specs into the PR/MR description, which is where they stay as a record, and deletes the directory after the merge. It lives at the root of the current worktree (`git rev-parse --show-toplevel`): the task's worktree when the task was started with `/flow:start`, so each task has its own, or the main folder otherwise.
 
 Task from the user: $ARGUMENTS
 
@@ -22,7 +22,7 @@ Task from the user: $ARGUMENTS
 ## 2. Understand the context
 
 - Look at the project just enough to ground the specs in what exists: the stack, the folder layout, the files and modules the task touches, and the conventions already in use. Don't read the whole codebase.
-- List `.raquinos-flow/specs/` if it exists. Existing specs mean a task is already in progress. Read their titles and status and decide:
+- List `.raquinos-flow/specs/` at the root of the current worktree if it exists. Existing specs mean a task is already in progress. Read their titles and status and decide:
   - **Same task** (the new request extends or details it): the new specs are added after the existing ones, without repeating what is already specified.
   - **A different task**: the directory holds leftovers from a task that wasn't finished with `/flow:finish`. Show the user the existing specs and ask whether to discard them or add the new ones after them. Never delete them without that answer.
 - If something in the task is ambiguous in a way that changes how it is broken down (a missing business rule, two possible behaviours, an undefined integration), ask the user now, all questions at once. Don't ask about details you can decide with a sensible default; record those as decisions in the spec's notes instead.
@@ -99,7 +99,7 @@ Before writing any file, show the user the proposed list, one line per spec: num
 
 ## 6. Write the specs
 
-Files go in `.raquinos-flow/specs/` at the repository root, named `<NNN>_spec_<title>.md`. If `.raquinos-flow/` doesn't exist yet, create it together with a `.raquinos-flow/.gitignore` file containing a single `*` line, so git ignores the whole directory without touching the project's own `.gitignore`.
+Files go in `.raquinos-flow/specs/` at the root of the current worktree (`git rev-parse --show-toplevel`), named `<NNN>_spec_<title>.md`. If `.raquinos-flow/` doesn't exist yet, create it together with a `.raquinos-flow/.gitignore` file containing a single `*` line, so git ignores the whole directory without touching the project's own `.gitignore`.
 
 - **NNN**: three digits, zero-padded, giving the order. The first spec of a task is `000`. If specs already exist and are being kept, continue from the highest number plus one. Never renumber or reuse the number of an existing spec.
 - **title**: a short summary in Portuguese, lowercase, accents removed, words separated by `_`, only `a-z`, `0-9` and `_`, at most 5 words. Example: `000_spec_autorizar_client.md`.
