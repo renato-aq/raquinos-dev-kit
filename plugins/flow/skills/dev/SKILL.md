@@ -87,7 +87,7 @@ Step 4 runs the batches in the order above, which keeps every dependency before 
 
 Run the batches of step 3 in order; a batch only starts after the previous one is done. Each batch starts from a clean tree.
 
-- **A batch of one spec** runs in `<root>`, as described in 4.1 to 4.4.
+- **A batch of one spec** runs in `<root>`, as described in 4.1 to 4.4, with the `flow:tester` of 4.7.
 - **A batch of more than one spec** runs in parallel, one `flow:writer` and one `flow:tester` per spec, each pair in the spec's own worktree, as described in 4.5.
 
 ### 4.1 Launch the writer
@@ -110,7 +110,9 @@ When the `flow:writer` comes back, add (or replace) a section at the end of the 
 
 - O que foi feito, em poucos itens.
 
-**Arquivos:** `caminho/um`, `caminho/dois`
+**Arquivos:** `caminho/um`, `caminho/dois` (sem os arquivos de teste)
+
+**Testes:** `caminho/um.test`: o que cada teste protege. Ou por que nenhum teste, ou por que o `tester` não rodou.
 
 **Commits:** `abc1234`, `def5678`
 
@@ -123,9 +125,11 @@ When the `flow:writer` comes back, add (or replace) a section at the end of the 
 
 Leave `Revisão` out until step 6 fills it in. `/flow:finish` copies this section into the PR/MR.
 
+Then run the `flow:tester` as in 4.7, even when the writer changed nothing, and write the `Testes` line from its report (or, when it doesn't run, with the reason). Only then commit (4.3).
+
 ### 4.3 Commit
 
-- If `git status --porcelain` is empty, the writer changed nothing: skip the commit. The spec still goes to the review.
+- If `git status --porcelain` is empty, neither the writer nor the tester changed anything: skip the commit. The spec still goes to the review.
 - Otherwise, commit the spec by invoking the `flow:commit` skill with the Skill tool, passing the spec's number and title as the hint. It splits the work into commits by domain and pushes them.
 - Either way, and also when `flow:commit` stops, take the hashes from git, not from memory: list `git log --format=%h <start>..HEAD` and add them to the spec's `Commits` line, dropping any hash already there that is no longer in `git log <base>..HEAD` (a rebase by `flow:commit` rewrites them).
 - If `flow:commit` stopped, stop here too, after recording the hashes, and report why: a failing hook leaves the work uncommitted; a push error leaves the commits local. Otherwise go to the next spec.
@@ -135,7 +139,7 @@ Leave `Revisão` out until step 6 fills it in. `/flow:finish` copies this sectio
 Don't commit yet, and don't start any spec that depends on this one; the others go on afterwards. Show the user what is missing and ask:
 
 1. **Try again**: launch the `flow:writer` once more, with the same brief plus the blocker and any guidance the user gives.
-2. **Keep it as it is**: commit the partial work (4.3), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
+2. **Keep it as it is**: commit the partial work (4.3), without the `flow:tester` (4.7), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
 3. **Stop**: commit nothing more and leave everything where it is. Say that the uncommitted work is in `<root>`, and skip to the report (step 7).
 
 ### 4.5 A batch of more than one spec
@@ -175,6 +179,20 @@ Ask only after every writer of the batch has come back (4.5, 3), not while the o
 1. **Try again**: launch the `flow:writer` once more in the same worktree of the spec, with the same brief plus the blocker and any guidance the user gives. When it comes back, record it as in 4.2; if it reports a blocker again, ask again.
 2. **Keep it as it is**: integrate the partial work like the other specs of the batch (4.5, 6), and leave the spec `em andamento` with its `Pendências`. The specs that depend on it don't run in this run; in this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
 3. **Stop**: stop the whole run. Ask nothing more about the other blocked specs of the batch: the ones not answered yet are treated like this one. Integrate (4.5, 5 to 8) only the specs of the batch that came back without a blocker and those the user already chose "Keep it as it is" for. This one and the blocked ones not answered yet are not integrated: their worktrees and branches stay where they are, and they stay `em andamento` with the blocker in `Pendências`. Don't run the next batches nor the review (step 5); in the report (step 7), list them and give the path of the worktree where each one's work was left.
+
+### 4.7 The tester
+
+The `flow:tester` works where the spec's `flow:writer` worked, after it.
+
+- **Brief**: write the tests of the spec. Give it the full text of the spec; the writer's report and the files it changed; the stack, the test framework, the test convention and the spec's test files from step 2; the absolute paths of the ADRs; and **where to work**, as an absolute path. For a spec that was `em andamento` or had `Pendências`: that its tests may already exist.
+- **Snapshot check**, around each agent the rules below name. Before launching it, run `git add -A`, `git write-tree` (note the hash as T1) and `git reset -q`, as three separate calls; if any of them fails, stop without launching the agent. After it comes back, run the same three, which give T2. `git diff --no-renames --name-status T1 T2` is what the agent created, changed or deleted.
+- **Rules of the diff**, not counting the installed dependencies and artifacts the agent declared:
+  - a `flow:tester` that writes or fixes tests: only test files, by the convention of step 2;
+  - a `flow:tester` that only runs tests: an empty diff;
+  - a `flow:writer` that fixes review findings or a failing test: no test file.
+- When in doubt about a file, ask the user.
+- **A violation, or a blocker the `flow:tester` reports**, is a blocker of the spec: commit nothing.
+- **The tester doesn't run** on a spec kept partial after a blocker of its `flow:writer` (4.4, 4.6), nor when the user chose to go on without tests (step 3). Either way, still write the `Testes` line, with the reason.
 
 ## 5. Review the whole branch
 
