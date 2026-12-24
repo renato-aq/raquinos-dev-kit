@@ -142,6 +142,8 @@ Don't commit yet, and don't start any spec that depends on this one; the others 
 2. **Keep it as it is**: commit the partial work (4.3), without the `flow:tester` (4.7), leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it. In this run it stays out of the fix rounds (5.1); in a later run it is tried again (step 1).
 3. **Stop**: commit nothing more and leave everything where it is. Say that the uncommitted work is in `<root>`, and skip to the report (step 7).
 
+A blocker of the `flow:tester`, or a violation of its snapshot check, has its own options: see 4.7.
+
 ### 4.5 A batch of more than one spec
 
 Each spec of the batch gets its own worktree, `<root>/.raquinos-flow/worktrees/spec-<NNN>`, on its own branch, `flow-dev/<task-slug>/spec-<NNN>` (`<task-slug>` from step 1). `.raquinos-flow/` is ignored by git, so the worktrees don't show up in `<root>`. Inside them, the orchestrator only runs git, with `git -C <worktree>`; it never edits a file there.
@@ -191,7 +193,23 @@ The `flow:tester` works where the spec's `flow:writer` worked, after it.
   - a `flow:tester` that only runs tests: an empty diff;
   - a `flow:writer` that fixes review findings or a failing test: no test file.
 - When in doubt about a file, ask the user.
-- **A violation, or a blocker the `flow:tester` reports**, is a blocker of the spec: commit nothing.
+- **A violation, or a blocker the `flow:tester` reports**, is a blocker of the spec: commit nothing yet, and don't start any spec that depends on this one. Handle it as below. A failing test is never committed.
+- **A violation** is undone before any option. Launch the same agent again, to restore each file outside the rules from `git show T1:<path>` (or delete it when T1 doesn't have it) and change nothing else; then check again, T1 against the new snapshot. Never restore project files yourself. If the violation persists, show it and ask only:
+  1. **Try again**: launch the same agent once more to restore them, with any guidance the user gives, and check again.
+  2. **Stop**: as in 4.4.
+- **Bug found**: one automatic attempt before asking.
+  - Launch the `flow:writer` with the brief of 4.1 plus the failure as a finding: fix only it, or answer "the test is wrong, per this passage of the spec" and change nothing.
+  - When the writer fixes it, launch the `flow:tester` again to write or fix: it runs the tests and may adapt them to what the fix changed in the interface, without changing what they verify.
+  - When the writer contests it, launch the `flow:tester` once with the counter-argument, to write or fix.
+  - If a test still fails, or the disagreement remains, show both sides and ask:
+    1. **Try again**: launch the agent the decision lies with, per the user's guidance (the `flow:writer` for the code, the `flow:tester` for the test), with that guidance; then go on as above.
+    2. **Keep it as it is**: launch the `flow:tester` to remove only the failing tests; record each one in `Pendências` with its name and output, and commit the rest (4.3).
+    3. **Stop**: as in 4.4.
+- **No framework, or can't test without changing the code**:
+  1. **Try again**: launch the `flow:tester` again, with the user's guidance.
+  2. **Keep it as it is**: commit what exists (4.3), with the reason in `Pendências` and in the `Testes` line.
+  3. **Stop**: as in 4.4.
+- After either **Keep it as it is**, leave the spec `em andamento` with its `Pendências`, and go on with what doesn't depend on it.
 - **The tester doesn't run** on a spec kept partial after a blocker of its `flow:writer` (4.4, 4.6), nor when the user chose to go on without tests (step 3). Either way, still write the `Testes` line, with the reason.
 
 ## 5. Review the whole branch
