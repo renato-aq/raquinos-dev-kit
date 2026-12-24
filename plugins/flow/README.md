@@ -14,7 +14,7 @@ A task workflow for git that works with both GitHub and GitLab.
 
 ## Agents
 
-The session you type the commands in is the **orchestrator**. `/flow:plan`, `/flow:spec` and `/flow:dev` run it on the latest Opus for that turn. It reads the plan and the specs, launches the agents, writes inside `.raquinos-flow/`, commits, integrates the writers' work into the task branch and talks to you; it never writes project code. The work goes to five agents, launched as `flow:<name>`:
+The session you type the commands in is the **orchestrator**. `/flow:plan`, `/flow:spec` and `/flow:dev` run it on the latest Opus for that turn. It reads the plan and the specs, launches the agents, writes inside `.raquinos-flow/`, commits, integrates the writers' and the testers' work into the task branch and talks to you; it never writes project code. The work goes to five agents, launched as `flow:<name>`:
 
 | Agent | Model | Tools | Role |
 | :- | :- | :- | :- |
