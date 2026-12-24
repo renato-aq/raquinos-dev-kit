@@ -9,7 +9,7 @@
     {
       "name": "flow",
       "source": "./plugins/flow",
-      "description": "Task workflow for git: start a branch, commit with Conventional Commits, and finish with a PR/MR on GitHub or GitLab"
+      "description": "Task workflow for git: start a branch, plan the task and break it into specs, implement them with agents, commit with Conventional Commits, and finish with a PR/MR on GitHub or GitLab"
     }
   ]
 }
